@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>StudyPad</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4f46e5">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f5f5fa;--card:#fff;--fg:#1c1c28}@media(prefers-color-scheme:dark){:root{--bg:#121218;--card:#1f1f29;--fg:#eee}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui;background:var(--bg);color:var(--fg)}
+header{background:#4f46e5;color:#fff;padding:16px;font-size:20px;font-weight:700}
+main{padding:16px 16px 100px;max-width:600px;margin:auto}
+input,textarea,button{font:inherit;border-radius:10px;border:1px solid #8884;padding:12px;background:var(--card);color:var(--fg)}
+input,textarea{width:100%;margin-bottom:10px}button.p{background:#4f46e5;color:#fff}
+.c{background:var(--card);padding:14px;border-radius:12px;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:8px}nav button{flex:1}
+</style></head><body><header>StudyPad</header><main id="m"></main>
+<nav><button onclick="list()">Notes</button><button onclick="study()">Study</button><button onclick="backup()">Backup</button></nav>
+<script>
+const KEY='studypad';let d={notes:[],cards:[]};
+try{d=JSON.parse(localStorage.getItem(KEY))||d}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){alert('Could not save: storage is full or blocked')}};
+const m=document.getElementById('m');
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const btn=(t,f,c='')=>el('button',{textContent:t,onclick:f,className:c});
+function list(){const s=el('input',{placeholder:'Search notes'}),box=el('div',{});
+ const draw=()=>{box.replaceChildren();const f=d.notes.filter(n=>(n.title+' '+n.body).toLowerCase().includes(s.value.toLowerCase()));
+ f.forEach(n=>box.append(el('div',{className:'c',onclick:()=>edit(n)},el('b',{textContent:n.title||'Untitled'}),el('div',{textContent:n.body.slice(0,100)}))));
+ if(!f.length)box.append(el('p',{textContent:'No notes found.'}))};
+ s.oninput=draw;m.replaceChildren(s,btn('+ New note',()=>edit(),'p'),el('p',{}),box);draw()}
+function edit(n){const t=el('input',{placeholder:'Title',value:n?.title||''}),b=el('textarea',{placeholder:'Write here',rows:12,value:n?.body||''});
+ const row=el('div',{className:'row'},btn('Save',()=>{if(!n){n={};d.notes.unshift(n)}n.title=t.value;n.body=b.value;save();list()},'p'),btn('Cancel',list));
+ if(n)row.append(btn('Delete',()=>{if(confirm('Delete this note?')){d.notes=d.notes.filter(x=>x!==n);save();list()}}));
+ m.replaceChildren(t,b,row)}
+function study(){const q=el('input',{placeholder:'Question'}),a=el('input',{placeholder:'Answer'});
+ m.replaceChildren(q,a,el('div',{className:'row'},btn('Add card',()=>{if(q.value.trim()&&a.value.trim()){d.cards.push({q:q.value,a:a.value,s:0});save();study()}},'p'),btn('Start review',()=>review([...d.cards].sort((x,y)=>x.s-y.s),0))),el('p',{textContent:d.cards.length+' cards'}));
+ d.cards.forEach(c=>m.append(el('div',{className:'c'},c.q+'  ',btn('Delete',()=>{if(confirm('Delete card?')){d.cards=d.cards.filter(x=>x!==c);save();study()}}))))}
+function review(cs,i){const c=cs[i];if(!c){m.replaceChildren(el('p',{textContent:cs.length?'Review complete!':'Add a card first.'}),btn('Back',study));return}
+ const box=el('div',{className:'c',textContent:c.q}),row=el('div',{className:'row'});
+ const mark=v=>{c.s=v?c.s+1:0;save();review(cs,i+1)};
+ row.append(btn('Show answer',()=>{box.textContent=c.q+'\n\n'+c.a;row.replaceChildren(btn('I knew it',()=>mark(1),'p'),btn('Missed it',()=>mark(0)))},'p'));
+ m.replaceChildren(el('p',{textContent:(i+1)+' / '+cs.length}),box,row)}
+function backup(){const f=el('input',{type:'file',accept:'.json'});
+ f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.notes)||!Array.isArray(x.cards)||!x.notes.every(n=>typeof n.body=='string'))throw 0;if(confirm('Replace current data?')){d=x;save();list()}}catch(e){alert('Not a valid backup file')}};
+ m.replaceChildren(btn('Download backup',()=>{el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})),download:'studypad-backup.json'}).click()},'p'),el('p',{textContent:'Restore from a backup:'}),f)}
+list();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
